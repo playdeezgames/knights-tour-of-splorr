@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knight's Tour of SPLORR!!</title>
+<style>
+  :root { --bg: #14181c; --fg: #ece7da; --dim: #a3a89f; --btn: #2f4a56; --btn-hover: #3f6272; --gold: #f2c14e; --bad: #f0907c; --good: #9cc48a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.45 Georgia, "Times New Roman", serif; }
+  main { max-width: 66rem; margin: 0 auto; padding: 14px; min-height: 85vh; display: grid; gap: 14px 28px; align-items: start; }
+  main.board { grid-template-columns: min(60vw, calc(100vh - 100px), 660px) minmax(15rem, 1fr); }
+  main:not(.board) { max-width: 38rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 0.6rem; }
+  p { margin: 0 0 0.7rem; }
+  .stat { color: var(--dim); font-size: 0.95rem; margin-bottom: 0.3rem; }
+  .bad, .good { border-left: 3px solid var(--good); padding-left: 0.6rem; }
+  .bad { border-color: var(--bad); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+  button { font: inherit; color: var(--fg); background: var(--btn); border: 0; border-radius: 6px; cursor: pointer; }
+  .buttons button { font-size: 1rem; padding: 0.5rem 0.85rem; }
+  .buttons button:hover { background: var(--btn-hover); }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+  #board { position: relative; aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr));
+           border: 3px solid #3a3027; border-radius: 4px; container-type: inline-size; }
+  .square { position: relative; border-radius: 0; padding: 0; display: flex; align-items: center; justify-content: center; cursor: default; line-height: 1;
+            background: #b99868; color: #1d1812; font-size: 4.2cqw; }
+  .square.dark { background: #83603d; color: #fff4dd; }
+  .square.visited { background: #5d6f73; color: #fff; cursor: pointer; }
+  .square.visited.dark { background: #46575c; }
+  .square.open { cursor: pointer; }
+  .square.open::before { content: ""; width: 34%; aspect-ratio: 1; border-radius: 50%; background: var(--gold); border: 2px solid #14181c; }
+  .square.open:hover { filter: brightness(1.15); }
+  .square.here, .square.here.dark { background: var(--gold); color: #14181c; cursor: default; }
+  .square.here span { position: absolute; right: 5%; bottom: 5%; font-size: 3cqw; }
+  .square.here::before, .square.done::before { content: "\265E\FE0E"; font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Noto Sans Symbols", serif; font-size: 9.5cqw; }
+  .square.done::before { opacity: 0.85; font-size: 8cqw; }
+  .square span { z-index: 2; }
+  .square:focus-visible { z-index: 3; }
+  #board svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  #board polyline { fill: none; stroke: var(--gold); stroke-opacity: 0.45; stroke-width: 0.06; stroke-linejoin: round; stroke-linecap: round; }
+  footer { max-width: 66rem; margin: 0 auto; padding: 14px; text-align: center; font-size: 0.8rem; color: var(--dim); }
+  footer a { color: var(--dim); }
+  @media (max-width: 760px) {
+    main, main.board { padding: 10px; grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main id="game"><div id="board" role="group" aria-label="Chessboard" hidden></div><section id="panel"></section></main>
+<footer>
+  Knight's Tour of SPLORR!! by TheGrumpyGameDev. Code and words made by an AI agent (Claude Code) at the author's direction.<span class="ll-only" hidden> Feedback by LootLocker.</span>
+  <br><span class="ll-only" hidden><a href="#" id="feedback-link">Send feedback</a> · </span><a href="https://thegrumpygamedev.itch.io/">itch.io</a> · <a href="https://playdeezgames.github.io/oeuvre-of-splorr/">more metaphors</a>
+</footer>
+<script src="odin.js"></script>
+<script src="lootlocker.js"></script>
+<script>
+// Feedback (the shared SPLORR!! LootLocker form, splorr/Tech/LootLocker.md in the vault). The link stays
+// hidden until LL_KEY is filled in; making the LootLocker game is the user's call.
+const LL_DOMAIN = "";
+const LL_KEY = "";
+const feedback = LL_KEY ? LootLocker({
+  domain: LL_DOMAIN, key: LL_KEY, version: "0.1.0", idKey: "knights-tour:ll-player",
+}).feedbackDialog({ game: "Knight's Tour of SPLORR!!" }) : null;
+if (feedback) {
+  document.querySelectorAll(".ll-only").forEach((el) => { el.hidden = false; });
+  document.getElementById("feedback-link").addEventListener("click", (e) => { e.preventDefault(); feedback.open(); });
+}
+</script>
+<script>
+"use strict";
+(() => {
+  // Orders and numbers must match odin/screens.odin; the_page_tables_match pins them.
+  const KIND = ["h1", "text", "stat", "bad", "good", "button"];
+  const FLAG = ["visited", "here", "open", "done"];
+  const KEYS = { t: 6, p: 7, s: 8, n: 4 }, SQUARE = 5;
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const GAME = "knights-tour:game";
+  const root = document.getElementById("game"), board = document.getElementById("board"), panel = document.getElementById("panel");
+  const memory = new odin.WasmMemoryInterface();
+  const act = (action, arg = 0) => memory.exports.on_click(action, arg);
+  const bytes = (ptr, len) => new Uint8Array(memory.memory.buffer, ptr, len);
+  let elems = [], cells = [];
+
+  const make = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+
+  // The squares are made once and only restyled, so the keyboard keeps its place.
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  const squares = Array.from({ length: 64 }, (_, i) => {
+    const el = make("button");
+    el.type = "button";
+    el.addEventListener("click", () => act(SQUARE, i));
+    board.append(el);
+    return el;
+  });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 8 8");
+  svg.append(line);
+  board.append(svg);
+
+  const drawBoard = () => {
+    const trail = [];
+    let here = -1;
+    for (const c of cells) {
+      const el = squares[c.square], x = c.square % 8, y = Math.floor(c.square / 8);
+      const on = FLAG.filter((_, i) => c.flags & (1 << i));
+      el.className = ["square", (x + y) % 2 ? "dark" : "light", ...on].join(" ");
+      el.replaceChildren(...(c.number ? [make("span", "", c.number)] : []));
+      if (c.number) trail[c.number - 1] = `${x + 0.5},${y + 0.5}`;
+      if (on.includes("here")) here = c.square;
+      const what = on.includes("here") ? `the knight, visit ${c.number}` : c.number ? `visit ${c.number}` : on.includes("open") ? "can go here" : on.includes("done") ? "tour finished" : "";
+      el.setAttribute("aria-label", `${"abcdefgh"[x]}${8 - y}${what ? ": " + what : ""}`);
+    }
+    line.setAttribute("points", trail.join(" "));
+    // One stop for the Tab key, the arrows for the rest.
+    const stop = squares.includes(document.activeElement) ? document.activeElement : squares[Math.max(here, 0)];
+    squares.forEach((el) => { el.tabIndex = el === stop && here >= 0 ? 0 : -1; });
+  };
+
+  const render = () => {
+    const focused = document.activeElement?.dataset?.action;
+    root.className = cells.length ? "board" : "";
+    board.hidden = !cells.length;
+    board.style.display = cells.length ? "" : "none";
+    if (cells.length) drawBoard();
+    const row = make("div", "buttons");
+    panel.replaceChildren();
+    for (const e of elems) {
+      const kind = KIND[e.kind];
+      if (kind === "button") {
+        const el = make("button", "", e.text);
+        el.type = "button";
+        el.dataset.action = e.action;
+        el.addEventListener("click", () => act(e.action));
+        row.append(el);
+      } else {
+        const el = make(kind === "h1" ? "h1" : "p", kind === "h1" ? "" : kind, e.text);
+        if (kind === "bad" || kind === "good") el.setAttribute("role", "status");
+        panel.append(el);
+      }
+    }
+    panel.append(row);
+    if (focused) panel.querySelector(`[data-action="${focused}"]`)?.focus({ preventScroll: true });
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const step = ARROWS[e.key];
+    if (step && !board.hidden && squares.some((el) => el.tabIndex === 0)) {
+      const at = squares.findIndex((el) => el.tabIndex === 0);
+      const from = squares.includes(document.activeElement) ? step : [0, 0]; // the first press only shows where ye are
+      const x = Math.min(7, Math.max(0, at % 8 + from[0])), y = Math.min(7, Math.max(0, Math.floor(at / 8) + from[1]));
+      squares[at].tabIndex = -1;
+      squares[y * 8 + x].tabIndex = 0;
+      squares[y * 8 + x].focus();
+      e.preventDefault();
+      return;
+    }
+    const action = KEYS[e.key.toLowerCase()];
+    if (action && !e.repeat && panel.querySelector(`[data-action="${action}"]`)) { e.preventDefault(); act(action); }
+  });
+
+  odin.runWasm("game.wasm", null, {
+    env: {
+      now_ms: () => Date.now(),
+      load_game: (ptr, len) => {
+        try {
+          const kept = atob(localStorage.getItem(GAME) || "");
+          if (kept.length !== len) return false;
+          bytes(ptr, len).set(Uint8Array.from(kept, (c) => c.charCodeAt(0)));
+          return true;
+        } catch { return false; }
+      },
+      save_game: (ptr, len) => {
+        try { localStorage.setItem(GAME, btoa(String.fromCharCode(...bytes(ptr, len)))); } catch { /* private window: not kept */ }
+      },
+      dom_clear: () => { elems = []; cells = []; },
+      dom_add: (kind, action, ptr, len) => { elems.push({ kind, action, text: memory.loadString(ptr, len) }); },
+      dom_cell: (square, number, flags) => { cells.push({ square, number, flags }); },
+      dom_end: render,
+    },
+  }, memory);
+})();
+</script>
+</body>
+</html>
